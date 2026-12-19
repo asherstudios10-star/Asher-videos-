@@ -5,9 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - joan-github-render.zip
-      - joan-github-render-v2.zip
-      - joan-github-render-v3.zip
+      - joan-github-render-v4.zip
       - .github/workflows/render.yml
 
 permissions:
@@ -46,7 +44,7 @@ jobs:
       - name: Unzip render package
         run: |
           mkdir -p work
-          unzip -q -o joan-github-render-v3.zip -d work
+          unzip -q -o joan-github-render-v4.zip -d work
           ls -la work
           test -f work/package.json
           test -f work/package-lock.json
