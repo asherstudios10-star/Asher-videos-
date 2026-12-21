@@ -1,0 +1,40 @@
+name: Stitch St Charbel Reel v4 final
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  stitch:
+    name: Stitch final video from run 19 chunks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: chunks
+          pattern: chunk-*
+          merge-multiple: true
+          run-id: 50896435552
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Ensure ffmpeg
+        run: |
+          if command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null; then ffmpeg -version | head -n 1; else sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+      - name: Stitch chunks into final video
+        run: |
+          ls -lh chunks
+          mkdir -p final
+          printf "file '%s'\n" "$PWD/chunks/chunk-01.mp4" "$PWD/chunks/chunk-02.mp4" "$PWD/chunks/chunk-03.mp4" "$PWD/chunks/chunk-04.mp4" "$PWD/chunks/chunk-05.mp4" "$PWD/chunks/chunk-06.mp4" > concat.txt
+          cat concat.txt
+          ffmpeg -y -f concat -safe 0 -i concat.txt -c copy final/st-charbel-reel-v4-final.mp4
+          ls -lh final/st-charbel-reel-v4-final.mp4
+          ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate,nb_read_frames,duration -show_entries format=duration,size -of default=noprint_wrappers=1 final/st-charbel-reel-v4-final.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: st-charbel-reel-v4-final
+          path: final/st-charbel-reel-v4-final.mp4
+          if-no-files-found: error
+          retention-days: 14
