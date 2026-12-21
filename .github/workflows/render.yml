@@ -1,18 +1,18 @@
-name: Render St Charbel Full
+name: Render St Charbel Reel
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - st-charbel-full-project.zip
+      - st-charbel-reel-project.zip
       - .github/workflows/render.yml
 
 permissions:
   contents: read
 
 concurrency:
-  group: render-st-charbel-${{ github.ref }}
+  group: render-st-charbel-reel-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,73 +22,59 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 15
+      max-parallel: 6
       matrix:
         include:
-          - { chunk: "01", start: 0, end: 497, file: chunk-01.mp4, artifact: st-charbel-chunk-01 }
-          - { chunk: "02", start: 498, end: 995, file: chunk-02.mp4, artifact: st-charbel-chunk-02 }
-          - { chunk: "03", start: 996, end: 1493, file: chunk-03.mp4, artifact: st-charbel-chunk-03 }
-          - { chunk: "04", start: 1494, end: 1991, file: chunk-04.mp4, artifact: st-charbel-chunk-04 }
-          - { chunk: "05", start: 1992, end: 2489, file: chunk-05.mp4, artifact: st-charbel-chunk-05 }
-          - { chunk: "06", start: 2490, end: 2987, file: chunk-06.mp4, artifact: st-charbel-chunk-06 }
-          - { chunk: "07", start: 2988, end: 3485, file: chunk-07.mp4, artifact: st-charbel-chunk-07 }
-          - { chunk: "08", start: 3486, end: 3983, file: chunk-08.mp4, artifact: st-charbel-chunk-08 }
-          - { chunk: "09", start: 3984, end: 4481, file: chunk-09.mp4, artifact: st-charbel-chunk-09 }
-          - { chunk: "10", start: 4482, end: 4979, file: chunk-10.mp4, artifact: st-charbel-chunk-10 }
-          - { chunk: "11", start: 4980, end: 5477, file: chunk-11.mp4, artifact: st-charbel-chunk-11 }
-          - { chunk: "12", start: 5478, end: 5975, file: chunk-12.mp4, artifact: st-charbel-chunk-12 }
-          - { chunk: "13", start: 5976, end: 6473, file: chunk-13.mp4, artifact: st-charbel-chunk-13 }
-          - { chunk: "14", start: 6474, end: 6971, file: chunk-14.mp4, artifact: st-charbel-chunk-14 }
-          - { chunk: "15", start: 6972, end: 7469, file: chunk-15.mp4, artifact: st-charbel-chunk-15 }
+          - { chunk: "01", start: 0, end: 357, file: chunk-01.mp4, artifact: st-charbel-reel-chunk-01 }
+          - { chunk: "02", start: 358, end: 715, file: chunk-02.mp4, artifact: st-charbel-reel-chunk-02 }
+          - { chunk: "03", start: 716, end: 1073, file: chunk-03.mp4, artifact: st-charbel-reel-chunk-03 }
+          - { chunk: "04", start: 1074, end: 1431, file: chunk-04.mp4, artifact: st-charbel-reel-chunk-04 }
+          - { chunk: "05", start: 1432, end: 1789, file: chunk-05.mp4, artifact: st-charbel-reel-chunk-05 }
+          - { chunk: "06", start: 1790, end: 2147, file: chunk-06.mp4, artifact: st-charbel-reel-chunk-06 }
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Unzip St Charbel project
+      - name: Unzip St Charbel reel project
         run: |
-          unzip -q -o st-charbel-full-project.zip
+          unzip -q -o st-charbel-reel-project.zip
           ls -la
-          ls -la st-charbel-hook
-          test -f st-charbel-hook/package.json
-          test -f st-charbel-hook/package-lock.json
-          test -f st-charbel-hook/src/index.ts
+          ls -la st-charbel-reel
+          test -f st-charbel-reel/package.json
+          test -f st-charbel-reel/package-lock.json
+          test -f st-charbel-reel/src/index.ts
 
       - name: Set up Node 20
         uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: st-charbel-hook/package-lock.json
+          cache-dependency-path: st-charbel-reel/package-lock.json
 
-      - name: Install Chrome system libraries
+      - name: Install ffmpeg and browser libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y unzip ffmpeg libnss3 libdbus-1-3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64
+          sudo apt-get install -y unzip ffmpeg libnss3 libdbus-1-3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 libatspi2.0-0t64
 
       - name: Install dependencies
-        working-directory: st-charbel-hook
-        run: npm ci
+        run: |
+          cd st-charbel-reel
+          npm ci --no-audit --no-fund
 
       - name: Ensure Remotion browser
-        working-directory: st-charbel-hook
-        run: npx remotion browser ensure
+        run: |
+          cd st-charbel-reel
+          npx remotion browser ensure
 
-      - name: Render chunk ${{ matrix.chunk }} frames ${{ matrix.start }}-${{ matrix.end }}
-        working-directory: st-charbel-hook
-        run: >-
-          npx remotion render src/index.ts StCharbelHook
-          ../${{ matrix.file }}
-          --frames=${{ matrix.start }}-${{ matrix.end }}
-          --concurrency=2
-          --gl=swangle
-          --codec=h264
-          --crf=18
-          --delay-render-timeout=120000
+      - name: Render chunk ${{ matrix.chunk }} (frames ${{ matrix.start }}-${{ matrix.end }})
+        run: |
+          cd st-charbel-reel
+          npx remotion render src/index.ts StCharbelReel ../${{ matrix.file }} --frames=${{ matrix.start }}-${{ matrix.end }} --codec=h264 --crf=18 --concurrency=2 --gl=swangle --delay-render-timeout=120000
 
-      - name: Verify chunk video
+      - name: Verify chunk
         run: |
           ls -lh ${{ matrix.file }}
-          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames -of default=noprint_wrappers=1 ${{ matrix.file }}
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate,avg_frame_rate,nb_frames,duration -show_entries format=duration,size -of default=noprint_wrappers=1 ${{ matrix.file }}
 
       - name: Upload chunk artifact
         uses: actions/upload-artifact@v4
@@ -96,38 +82,60 @@ jobs:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.file }}
           if-no-files-found: error
+          retention-days: 7
 
   stitch:
-    name: Stitch chunks into st-charbel-final.mp4
+    name: Stitch st-charbel-reel-final.mp4
     needs: render
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
-      - name: Download all chunk artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: st-charbel-chunk-*
-          path: chunks
-          merge-multiple: true
-
       - name: Install ffmpeg
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
 
-      - name: Concatenate chunks with ffmpeg
-        run: |
-          ls -lh chunks
-          test "$(ls chunks/chunk-*.mp4 | wc -l)" -eq 15
-          for f in chunks/chunk-*.mp4; do echo "file '$PWD/$f'" >> concat.txt; done
-          cat concat.txt
-          ffmpeg -y -f concat -safe 0 -i concat.txt -c copy -movflags +faststart st-charbel-final.mp4
-          ls -lh st-charbel-final.mp4
-          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames -of default=noprint_wrappers=1 st-charbel-final.mp4
+      - name: Download all chunk artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: st-charbel-reel-chunk-*
+          path: chunks
+          merge-multiple: true
 
-      - name: Upload final video artifact
+      - name: List chunks
+        run: |
+          ls -lah chunks
+          for f in chunks/chunk-01.mp4 chunks/chunk-02.mp4 chunks/chunk-03.mp4 chunks/chunk-04.mp4 chunks/chunk-05.mp4 chunks/chunk-06.mp4; do
+            test -s "$f"
+            echo "== $f =="
+            ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,avg_frame_rate,nb_frames,duration -of csv=p=0 "$f"
+          done
+
+      - name: Create concat list
+        run: |
+          cat > concat.txt <<'EOF'
+          file 'chunks/chunk-01.mp4'
+          file 'chunks/chunk-02.mp4'
+          file 'chunks/chunk-03.mp4'
+          file 'chunks/chunk-04.mp4'
+          file 'chunks/chunk-05.mp4'
+          file 'chunks/chunk-06.mp4'
+          EOF
+          cat concat.txt
+
+      - name: Concatenate chunks (stream copy)
+        run: |
+          ffmpeg -y -f concat -safe 0 -i concat.txt -c copy st-charbel-reel-final.mp4
+
+      - name: Verify final video
+        run: |
+          ls -lh st-charbel-reel-final.mp4
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate,avg_frame_rate,nb_frames,duration -show_entries format=duration,size -of default=noprint_wrappers=1 st-charbel-reel-final.mp4
+
+      - name: Upload final artifact
         uses: actions/upload-artifact@v4
         with:
-          name: st-charbel-final
-          path: st-charbel-final.mp4
+          name: st-charbel-reel-final
+          path: st-charbel-reel-final.mp4
           if-no-files-found: error
+          retention-days: 7
