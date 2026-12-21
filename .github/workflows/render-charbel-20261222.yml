@@ -1,0 +1,216 @@
+name: Render St Charbel Reel 2026-12-22
+
+on:
+  push:
+    paths:
+      - '.github/workflows/render-charbel-20261222.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  ZIP_URL: https://github.com/asherstudios10-star/Asher-videos-/releases/download/st-charbel-reel-20261222-0415/st-charbel-reel.zip
+  RELEASE_TAG: st-charbel-reel-20261222-0415
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      total: ${{ steps.plan.outputs.total }}
+      fps: ${{ steps.plan.outputs.fps }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Download and unzip project
+        run: |
+          echo "START_IST=$(TZ=Asia/Kolkata date '+%Y-%m-%d %H:%M:%S IST')"
+          curl -L --retry 3 -o st-charbel-reel.zip "$ZIP_URL"
+          ls -lh st-charbel-reel.zip
+          unzip -q st-charbel-reel.zip -d work
+          find work -maxdepth 3 | head -100
+          PKG=$(find work -name package.json -not -path '*/node_modules/*' -printf '%d %p\n' | sort -n | head -1 | cut -d' ' -f2-)
+          echo "PKG=$PKG"
+          APP=$(dirname "$PKG")
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          cat "$PKG"
+          find work \( -iname 'RENDER.md' -o -iname 'README.md' \) | head -5 | while read f; do echo "--- $f"; cat "$f"; done
+          grep -RInE 'StCharbelReel|durationInFrames|TOTAL_FRAMES|DURATION' work --include='*.ts' --include='*.tsx' --include='*.md' | grep -v node_modules | head -100 || true
+      - name: Install dependencies
+        run: |
+          cd "$APP"
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Inspect composition duration and plan chunks
+        id: plan
+        run: |
+          cd "$APP"
+          ENTRY=src/index.ts
+          [ -f "$ENTRY" ] || ENTRY=src/index.tsx
+          [ -f "$ENTRY" ] || ENTRY=$(find src -maxdepth 2 -name 'index.*' | head -1)
+          echo "ENTRY=$ENTRY"
+          cat > inspect-compositions.mjs <<'EOF'
+          import {bundle} from '@remotion/bundler';
+          import {getCompositions} from '@remotion/renderer';
+          import path from 'node:path';
+          const entryPoint = path.resolve(process.argv[2]);
+          const serveUrl = await bundle({entryPoint});
+          const comps = await getCompositions(serveUrl);
+          console.log(JSON.stringify(comps.map(c => ({id: c.id, durationInFrames: c.durationInFrames, fps: c.fps, width: c.width, height: c.height}))));
+          EOF
+          node inspect-compositions.mjs "$ENTRY" > /tmp/comps.json 2>/tmp/comps.err || true
+          echo '--- compositions stdout'; cat /tmp/comps.json || true
+          echo '--- compositions stderr'; cat /tmp/comps.err || true
+          python3 - <<'PY'
+          import json, math, os, re
+          total = None
+          fps = None
+          width = height = None
+          try:
+              for line in open('/tmp/comps.json'):
+                  line = line.strip()
+                  if not line.startswith('['):
+                      continue
+                  for c in json.loads(line):
+                      print('composition:', c)
+                      if c.get('id') == 'StCharbelReel':
+                          total = int(c['durationInFrames'])
+                          fps = float(c['fps'])
+                          width, height = c.get('width'), c.get('height')
+          except Exception as e:
+              print('composition parse failed:', e)
+          if not total:
+              print('Falling back to source inspection')
+              candidates = []
+              fps_candidates = []
+              for root, dirs, files in os.walk('.'):
+                  dirs[:] = [d for d in dirs if d not in ('node_modules', '.git')]
+                  for fn in files:
+                      if not fn.endswith(('.ts', '.tsx', '.md')):
+                          continue
+                      p = os.path.join(root, fn)
+                      try:
+                          text = open(p, errors='ignore').read()
+                      except Exception:
+                          continue
+                      for m in re.finditer(r'durationInFrames\s*=\s*\{([^}]+)\}', text):
+                          expr = m.group(1).strip()
+                          if re.fullmatch(r'[0-9\s\.\+\-\*/\(\)]+', expr):
+                              candidates.append((p, int(eval(expr))))
+                      for m in re.finditer(r'(?:durationInFrames|TOTAL_FRAMES|DURATION_IN_FRAMES)\s*[:=]\s*(\d+)', text):
+                          candidates.append((p, int(m.group(1))))
+                      if fn.lower() == 'render.md':
+                          for m in re.finditer(r'(\d{3,})\s*frames', text):
+                              candidates.append((p, int(m.group(1))))
+                      for m in re.finditer(r'fps\s*=\s*\{(\d+(?:\.\d+)?)\}', text):
+                          fps_candidates.append(float(m.group(1)))
+              print('duration candidates:', candidates)
+              print('fps candidates:', fps_candidates)
+              if candidates:
+                  total = candidates[0][1]
+              fps = fps_candidates[0] if fps_candidates else 30
+          if not total:
+              raise SystemExit('Could not determine StCharbelReel durationInFrames')
+          fps = fps or 30
+          chunks = max(6, min(12, math.ceil(total / 360)))
+          size = math.ceil(total / chunks)
+          matrix = []
+          start = 0
+          i = 1
+          while start < total:
+              end = min(total - 1, start + size - 1)
+              matrix.append({'chunk': i, 'start': start, 'end': end})
+              start = end + 1
+              i += 1
+          print(f'TOTAL_FRAMES={total} FPS={fps} SIZE={width}x{height} DURATION_SEC={total/fps:.3f} CHUNKS={len(matrix)}')
+          print('MATRIX=', json.dumps(matrix))
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write(f"matrix={json.dumps(matrix)}\n")
+              f.write(f'total={total}\n')
+              f.write(f'fps={fps}\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write(f"## StCharbelReel inspected\n- Frames: {total}\n- FPS: {fps}\n- Size: {width}x{height}\n- Duration: {total/fps:.3f}s\n- Chunks: {len(matrix)} {matrix}\n")
+          PY
+
+  render:
+    needs: inspect
+    runs-on: ubuntu-latest
+    name: chunk ${{ matrix.chunk }} frames ${{ matrix.start }}-${{ matrix.end }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.inspect.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2
+      - name: Download and unzip project
+        run: |
+          curl -L --retry 3 -o st-charbel-reel.zip "$ZIP_URL"
+          ls -lh st-charbel-reel.zip
+          unzip -q st-charbel-reel.zip -d work
+          PKG=$(find work -name package.json -not -path '*/node_modules/*' -printf '%d %p\n' | sort -n | head -1 | cut -d' ' -f2-)
+          APP=$(dirname "$PKG")
+          echo "APP=$APP"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+      - name: Install dependencies
+        run: |
+          cd "$APP"
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Render chunk ${{ matrix.chunk }}
+        run: |
+          cd "$APP"
+          ENTRY=src/index.ts
+          [ -f "$ENTRY" ] || ENTRY=src/index.tsx
+          [ -f "$ENTRY" ] || ENTRY=$(find src -maxdepth 2 -name 'index.*' | head -1)
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          CHUNK=$(printf '%02d' ${{ matrix.chunk }})
+          echo "Rendering frames ${{ matrix.start }}-${{ matrix.end }} of ${{ needs.inspect.outputs.total }} at $(TZ=Asia/Kolkata date '+%H:%M:%S IST')"
+          npx remotion render "$ENTRY" StCharbelReel "$GITHUB_WORKSPACE/out/chunk-$CHUNK.mp4" --frames=${{ matrix.start }}-${{ matrix.end }}
+          ls -lh "$GITHUB_WORKSPACE/out/"
+          ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 "$GITHUB_WORKSPACE/out/chunk-$CHUNK.mp4" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: charbel-chunk-${{ matrix.chunk }}
+          path: out/chunk-*.mp4
+          retention-days: 7
+
+  stitch:
+    needs: [inspect, render]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: charbel-chunk-*
+          path: chunks
+          merge-multiple: true
+      - name: Stitch chunks
+        run: |
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          ls -lh chunks/
+          rm -f list.txt
+          for f in $(ls chunks/*.mp4 | sort); do echo "file '$PWD/$f'" >> list.txt; echo "--- $f"; ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 "$f"; done
+          cat list.txt
+          ffmpeg -y -f concat -safe 0 -i list.txt -c copy st-charbel-reel.mp4 || ffmpeg -y -f concat -safe 0 -i list.txt -c:v libx264 -preset medium -crf 18 -c:a aac -b:a 192k st-charbel-reel.mp4
+          ls -lh st-charbel-reel.mp4
+          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_type,codec_name,width,height,r_frame_rate,duration -of default=noprint_wrappers=1 st-charbel-reel.mp4
+          echo "EXPECTED_FRAMES=${{ needs.inspect.outputs.total }} FPS=${{ needs.inspect.outputs.fps }}"
+          echo "READY_IST=$(TZ=Asia/Kolkata date '+%Y-%m-%d %H:%M:%S IST')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: st-charbel-reel-final
+          path: st-charbel-reel.mp4
+          retention-days: 30
+      - name: Attach final MP4 to release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" st-charbel-reel.mp4 --clobber
