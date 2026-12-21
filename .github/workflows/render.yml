@@ -1,12 +1,11 @@
-name: Render St Charbel Reel in 6 parallel chunks
+name: Render St Charbel Reel v4 in 6 parallel chunks
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - st-charbel-reel-project.zip
-      - st-charbel-reel-project__2.zip
+      - st-charbel-reel-project-v4.zip
       - .github/workflows/render.yml
 
 permissions:
@@ -18,23 +17,13 @@ concurrency:
 
 jobs:
   prepare:
-    name: Replace project zip
+    name: Verify v4 project zip
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Rename uploaded zip over st-charbel-reel-project.zip
-        run: |
-          if [ -f st-charbel-reel-project__2.zip ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git mv -f st-charbel-reel-project__2.zip st-charbel-reel-project.zip
-            git commit -m "Replace st-charbel-reel-project.zip with updated project"
-            git push
-          else
-            echo "No __2 upload present; st-charbel-reel-project.zip already in place."
-          fi
-          ls -lh st-charbel-reel-project.zip
+      - name: Check v4 zip present
+        run: ls -lh st-charbel-reel-project-v4.zip
 
   render-chunk:
     name: Chunk ${{ matrix.chunk }} frames ${{ matrix.start }}-${{ matrix.end }}
@@ -60,9 +49,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y unzip ffmpeg xvfb xauth libgl1-mesa-dri libegl-mesa0 mesa-vulkan-drivers libgbm1 libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libasound2t64 libpango-1.0-0 libcairo2
-      - name: Unzip updated St Charbel reel project
+      - name: Unzip St Charbel reel v4 project
         run: |
-          if [ -f st-charbel-reel-project__2.zip ]; then ZIP=st-charbel-reel-project__2.zip; else ZIP=st-charbel-reel-project.zip; fi
+          ZIP=st-charbel-reel-project-v4.zip
           echo "Using $ZIP"
           ls -lh "$ZIP"
           mkdir -p extracted
@@ -129,12 +118,12 @@ jobs:
           mkdir -p final
           printf "file '%s'\n" "$PWD/chunks/chunk-01.mp4" "$PWD/chunks/chunk-02.mp4" "$PWD/chunks/chunk-03.mp4" "$PWD/chunks/chunk-04.mp4" "$PWD/chunks/chunk-05.mp4" "$PWD/chunks/chunk-06.mp4" > concat.txt
           cat concat.txt
-          ffmpeg -y -f concat -safe 0 -i concat.txt -c copy final/st-charbel-reel-final.mp4
-          ls -lh final/st-charbel-reel-final.mp4
-          ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate,nb_read_frames,duration -show_entries format=duration,size -of default=noprint_wrappers=1 final/st-charbel-reel-final.mp4
+          ffmpeg -y -f concat -safe 0 -i concat.txt -c copy final/st-charbel-reel-v4-final.mp4
+          ls -lh final/st-charbel-reel-v4-final.mp4
+          ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate,nb_read_frames,duration -show_entries format=duration,size -of default=noprint_wrappers=1 final/st-charbel-reel-v4-final.mp4
       - uses: actions/upload-artifact@v4
         with:
-          name: st-charbel-reel-final
-          path: final/st-charbel-reel-final.mp4
+          name: st-charbel-reel-v4-final
+          path: final/st-charbel-reel-v4-final.mp4
           if-no-files-found: error
           retention-days: 14
