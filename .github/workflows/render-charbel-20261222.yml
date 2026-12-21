@@ -38,6 +38,7 @@ jobs:
           echo "APP=$APP" >> "$GITHUB_ENV"
           cat "$PKG"
           find work \( -iname 'RENDER.md' -o -iname 'README.md' \) | head -5 | while read f; do echo "--- $f"; cat "$f"; done
+          for f in "$APP"/scripts/* "$APP"/remotion.config.ts; do if [ -f "$f" ]; then echo "--- $f"; cat "$f"; fi; done
           grep -RInE 'StCharbelReel|durationInFrames|TOTAL_FRAMES|DURATION' work --include='*.ts' --include='*.tsx' --include='*.md' | grep -v node_modules | head -100 || true
       - name: Install dependencies
         run: |
@@ -114,7 +115,7 @@ jobs:
           if not total:
               raise SystemExit('Could not determine StCharbelReel durationInFrames')
           fps = fps or 30
-          chunks = max(6, min(12, math.ceil(total / 360)))
+          chunks = max(8, min(14, math.ceil(total / 200)))
           size = math.ceil(total / chunks)
           matrix = []
           start = 0
@@ -173,7 +174,7 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/out"
           CHUNK=$(printf '%02d' ${{ matrix.chunk }})
           echo "Rendering frames ${{ matrix.start }}-${{ matrix.end }} of ${{ needs.inspect.outputs.total }} at $(TZ=Asia/Kolkata date '+%H:%M:%S IST')"
-          npx remotion render "$ENTRY" StCharbelReel "$GITHUB_WORKSPACE/out/chunk-$CHUNK.mp4" --frames=${{ matrix.start }}-${{ matrix.end }}
+          npx remotion render "$ENTRY" StCharbelReel "$GITHUB_WORKSPACE/out/chunk-$CHUNK.mp4" --frames=${{ matrix.start }}-${{ matrix.end }} --gl=angle --concurrency=1
           ls -lh "$GITHUB_WORKSPACE/out/"
           ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 "$GITHUB_WORKSPACE/out/chunk-$CHUNK.mp4" || true
       - uses: actions/upload-artifact@v4
