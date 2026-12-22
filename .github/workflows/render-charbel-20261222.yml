@@ -10,8 +10,8 @@ permissions:
   contents: write
 
 env:
-  ZIP_URL: https://github.com/asherstudios10-star/Asher-videos-/releases/download/st-charbel-reel-20261222-0415/st-charbel-reel.zip
-  RELEASE_TAG: st-charbel-reel-20261222-0415
+  ZIP_URL: https://github.com/asherstudios10-star/Asher-videos-/releases/download/st-charbel-reel-20261222-1310/st-charbel-reel-project__4.zip
+  RELEASE_TAG: st-charbel-reel-20261222-1310
 
 jobs:
   inspect:
