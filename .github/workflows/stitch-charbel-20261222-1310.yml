@@ -38,7 +38,7 @@ jobs:
           cd "$APP"
           if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
           npx tsx scripts/export-mix.ts
-          python3 scripts/build-mix.py
+          python3 -m pip install --quiet --break-system-packages numpy && python3 scripts/build-mix.py
           find . -iname '*.wav' -exec ls -lh {} \;
           AUDIO=$(find . -path '*output/mix.wav' | head -1)
           [ -n "$AUDIO" ] || AUDIO=$(find . -iname 'mix.wav' | head -1)
