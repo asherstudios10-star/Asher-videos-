@@ -1,0 +1,75 @@
+name: Render StCharbelReel FAST 6 chunks
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    name: chunk ${{ matrix.chunk }} frames ${{ matrix.frames }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {chunk: 1, frames: '0-357'}
+          - {chunk: 2, frames: '358-715'}
+          - {chunk: 3, frames: '716-1073'}
+          - {chunk: 4, frames: '1074-1431'}
+          - {chunk: 5, frames: '1432-1789'}
+          - {chunk: 6, frames: '1790-2147'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('st-charbel-reel-project__4.zip') }}
+          restore-keys: npm-
+      - name: Unzip and install (npm cache, no apt)
+        run: |
+          unzip -q st-charbel-reel-project__4.zip -d project
+          cd project
+          if [ ! -f package.json ]; then d=$(find . -maxdepth 3 -name package.json -print -quit); cd "$(dirname "$d")"; fi
+          pwd; ls
+          if [ -f package-lock.json ]; then npm ci --prefer-offline --no-audit --no-fund; else npm install --prefer-offline --no-audit --no-fund; fi
+          echo "PROJ=$PWD" >> "$GITHUB_ENV"
+      - name: Render chunk direct mp4 swangle crf18 concurrency2
+        run: |
+          cd "$PROJ"
+          ENTRY=src/index.ts
+          [ -f "$ENTRY" ] || ENTRY=src/index.tsx
+          [ -f "$ENTRY" ] || ENTRY=$(find src -maxdepth 1 -name 'index.*' -print -quit)
+          echo "entry=$ENTRY frames=${{ matrix.frames }}"
+          npx remotion render "$ENTRY" StCharbelReel "$GITHUB_WORKSPACE/chunk-${{ matrix.chunk }}.mp4" --frames=${{ matrix.frames }} --concurrency=2 --gl=swangle --crf=18 --codec=h264
+          ls -lh "$GITHUB_WORKSPACE/chunk-${{ matrix.chunk }}.mp4"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk }}
+          path: chunk-${{ matrix.chunk }}.mp4
+          compression-level: 0
+  stitch:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          merge-multiple: true
+      - name: Stitch with preinstalled ffmpeg (no apt install)
+        run: |
+          ls -lh
+          ffmpeg -version | head -1
+          printf "file 'chunk-1.mp4'\nfile 'chunk-2.mp4'\nfile 'chunk-3.mp4'\nfile 'chunk-4.mp4'\nfile 'chunk-5.mp4'\nfile 'chunk-6.mp4'\n" > list.txt
+          ffmpeg -y -f concat -safe 0 -i list.txt -c copy joined.mp4
+          ffmpeg -y -i joined.mp4 -c:v copy -af loudnorm=I=-14:TP=-1.5:LRA=11 -c:a aac -b:a 192k -movflags +faststart st-charbel-reel-final.mp4
+          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_type,width,height,r_frame_rate -of default=noprint_wrappers=1 st-charbel-reel-final.mp4
+          ls -lh st-charbel-reel-final.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: st-charbel-reel-final
+          path: st-charbel-reel-final.mp4
+          compression-level: 0
