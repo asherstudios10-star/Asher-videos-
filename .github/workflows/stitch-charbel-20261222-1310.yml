@@ -1,0 +1,66 @@
+name: Stitch St Charbel Reel 2026-12-22 1310
+on:
+  push:
+    paths: ['.github/workflows/stitch-charbel-20261222-1310.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+env:
+  ZIP_URL: https://github.com/asherstudios10-star/Asher-videos-/releases/download/st-charbel-reel-20261222-1310/st-charbel-reel-project__4.zip
+  RELEASE_TAG: st-charbel-reel-20261222-1310
+jobs:
+  stitch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: charbel-frames-*
+          path: frames
+          merge-multiple: true
+          run-id: 51002797596
+          github-token: ${{ github.token }}
+      - name: Bake audio mix and stitch
+        run: |
+          set -e
+          echo "STITCH_START_IST=$(TZ=Asia/Kolkata date '+%Y-%m-%d %H:%M:%S IST')"
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          curl -L --retry 3 -o project.zip "$ZIP_URL"
+          unzip -q project.zip -d work
+          PKG=$(find work -name package.json -not -path '*/node_modules/*' -printf '%d %p\n' | sort -n | head -1 | cut -d' ' -f2-)
+          APP=$(dirname "$PKG")
+          echo "APP=$APP"
+          cd "$APP"
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+          npx tsx scripts/export-mix.ts
+          python3 scripts/build-mix.py
+          find . -iname '*.wav' -exec ls -lh {} \;
+          AUDIO=$(find . -path '*output/mix.wav' | head -1)
+          [ -n "$AUDIO" ] || AUDIO=$(find . -iname 'mix.wav' | head -1)
+          [ -n "$AUDIO" ] || AUDIO=$(find . -iname 'full-mix.wav' | head -1)
+          echo "AUDIO=$AUDIO"
+          ls -lh "$AUDIO"
+          cp "$AUDIO" "$GITHUB_WORKSPACE/mix.wav"
+          cd "$GITHUB_WORKSPACE"
+          COUNT=$(ls frames/frame-*.jpeg | wc -l)
+          echo "TOTAL_FRAMES_COLLECTED=$COUNT EXPECTED=2148"
+          ls frames/ | head -3; ls frames/ | tail -3; du -sh frames
+          test "$COUNT" -eq 2148
+          ffmpeg -y -framerate 24 -i frames/frame-%04d.jpeg -i mix.wav -t 89.500 -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p -c:a aac -b:a 160k -shortest -movflags +faststart st-charbel-reel.mp4
+          ls -lh st-charbel-reel.mp4
+          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_type,codec_name,width,height,r_frame_rate,duration -of default=noprint_wrappers=1 st-charbel-reel.mp4
+          echo "READY_IST=$(TZ=Asia/Kolkata date '+%Y-%m-%d %H:%M:%S IST')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: st-charbel-reel-final
+          path: st-charbel-reel.mp4
+          retention-days: 30
+      - name: Attach final MP4 to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" st-charbel-reel.mp4 --clobber
