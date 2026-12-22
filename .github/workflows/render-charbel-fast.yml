@@ -33,11 +33,11 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.npm
-          key: npm-${{ hashFiles('st-charbel-reel-project__4.zip') }}
+          key: npm-${{ hashFiles('st-charbel-reel-project__5.zip') }}
           restore-keys: npm-
       - name: Unzip and install (npm cache, no apt)
         run: |
-          unzip -q st-charbel-reel-project__4.zip -d project
+          unzip -q st-charbel-reel-project__5.zip -d project
           cd project
           if [ ! -f package.json ]; then d=$(find . -maxdepth 3 -name package.json -print -quit); cd "$(dirname "$d")"; fi
           if [ -f package-lock.json ]; then npm ci --prefer-offline --no-audit --no-fund; else npm install --prefer-offline --no-audit --no-fund; fi
