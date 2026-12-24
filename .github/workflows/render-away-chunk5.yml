@@ -1,0 +1,99 @@
+name: Retry Away chunk 5 and stitch
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/render-away-chunk5.yml"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  render5:
+    name: chunk 5 retry (frames 380-474)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: away-in-a-manger-project.zip
+      - name: Unzip project
+        run: |
+          mkdir -p project
+          unzip -q away-in-a-manger-project.zip -d project
+          if [ ! -f project/package.json ]; then
+            inner=$(find project -mindepth 2 -maxdepth 3 -name package.json | head -n 1)
+            if [ -n "$inner" ]; then d=$(dirname "$inner"); shopt -s dotglob; mv "$d"/* project/; fi
+          fi
+          ls project
+      - name: Cache node_modules
+        uses: actions/cache@v4
+        with:
+          path: project/node_modules
+          key: nm-${{ runner.os }}-${{ hashFiles('away-in-a-manger-project.zip') }}
+      - name: Install dependencies
+        working-directory: project
+        run: |
+          if [ -d node_modules/@remotion ]; then echo "cache hit"; else npm ci --no-audit --no-fund || npm install --no-audit --no-fund; fi
+      - name: Render chunk 5 with longer delayRender timeout
+        working-directory: project
+        run: |
+          npx remotion render src/index.ts AwayInAManger ../chunk-5.mp4 --frames=380-474 --concurrency=2 --gl=swangle --crf=18 --codec=h264 --timeout=120000 || npx remotion render src/index.ts AwayInAManger ../chunk-5.mp4 --frames=380-474 --concurrency=2 --gl=swangle --crf=18 --codec=h264 --timeout=120000
+          ls -lh ../chunk-5.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-5
+          path: chunk-5.mp4
+          retention-days: 3
+
+  stitch:
+    needs: render5
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Wait for other chunk artifacts from first run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for i in $(seq 1 50); do
+            count=$(gh api repos/${{ github.repository }}/actions/runs/51592808292/artifacts --jq '[.artifacts[].name] | map(select(startswith("chunk-"))) | length')
+            echo "attempt $i: $count/5 other chunks ready"
+            if [ "$count" -ge 5 ]; then break; fi
+            if [ "$i" = "50" ]; then echo "other chunks not ready"; exit 1; fi
+            sleep 30
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          merge-multiple: true
+          path: chunks
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          merge-multiple: true
+          path: chunks
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 51592808292
+      - name: Stitch chunks
+        run: |
+          ls -lh chunks
+          npm install --no-save ffmpeg-static
+          FF=$(node -p "require('ffmpeg-static')")
+          for i in 1 2 3 4 5 6; do echo "file '$PWD/chunks/chunk-$i.mp4'" >> list.txt; done
+          cat list.txt
+          "$FF" -y -f concat -safe 0 -i list.txt -c copy away-in-a-manger.mp4 || "$FF" -y -f concat -safe 0 -i list.txt -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k away-in-a-manger.mp4
+          ls -lh away-in-a-manger.mp4
+          "$FF" -i away-in-a-manger.mp4 2>&1 | head -n 30 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: away-in-a-manger
+          path: away-in-a-manger.mp4
+          retention-days: 7
