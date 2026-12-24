@@ -1,0 +1,100 @@
+name: Render Away in a Manger (fast, 6 chunks)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/render-away-manger.yml"
+      - "away-in-a-manger-project.zip"
+
+jobs:
+  render:
+    name: chunk ${{ matrix.chunk }} (frames ${{ matrix.frames }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - chunk: 1
+            frames: "0-94"
+          - chunk: 2
+            frames: "95-189"
+          - chunk: 3
+            frames: "190-284"
+          - chunk: 4
+            frames: "285-379"
+          - chunk: 5
+            frames: "380-474"
+          - chunk: 6
+            frames: "475-565"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: away-in-a-manger-project.zip
+      - name: Unzip project
+        run: |
+          mkdir -p project
+          unzip -q away-in-a-manger-project.zip -d project
+          if [ ! -f project/package.json ]; then
+            inner=$(find project -mindepth 2 -maxdepth 3 -name package.json | head -n 1)
+            if [ -n "$inner" ]; then
+              d=$(dirname "$inner")
+              shopt -s dotglob
+              mv "$d"/* project/
+            fi
+          fi
+          ls project
+          cat project/package.json
+      - name: Cache node_modules
+        uses: actions/cache@v4
+        with:
+          path: project/node_modules
+          key: nm-${{ runner.os }}-${{ hashFiles('away-in-a-manger-project.zip') }}
+      - name: Install dependencies
+        working-directory: project
+        run: |
+          if [ -d node_modules/@remotion ]; then echo "cache hit"; else npm ci --no-audit --no-fund || npm install --no-audit --no-fund; fi
+      - name: Render chunk ${{ matrix.chunk }}
+        working-directory: project
+        run: |
+          npx remotion render src/index.ts AwayInAManger ../chunk-${{ matrix.chunk }}.mp4 --frames=${{ matrix.frames }} --concurrency=2 --gl=swangle --crf=18 --codec=h264
+          ls -lh ../chunk-${{ matrix.chunk }}.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.chunk }}
+          path: chunk-${{ matrix.chunk }}.mp4
+          retention-days: 3
+
+  stitch:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          merge-multiple: true
+          path: chunks
+      - name: Stitch chunks
+        run: |
+          ls -lh chunks
+          npm install --no-save ffmpeg-static
+          FF=$(node -p "require('ffmpeg-static')")
+          echo "ffmpeg: $FF"
+          for i in 1 2 3 4 5 6; do echo "file '$PWD/chunks/chunk-$i.mp4'" >> list.txt; done
+          cat list.txt
+          "$FF" -y -f concat -safe 0 -i list.txt -c copy away-in-a-manger.mp4 || "$FF" -y -f concat -safe 0 -i list.txt -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k away-in-a-manger.mp4
+          ls -lh away-in-a-manger.mp4
+          "$FF" -i away-in-a-manger.mp4 2>&1 | head -n 30 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: away-in-a-manger
+          path: away-in-a-manger.mp4
+          retention-days: 7
