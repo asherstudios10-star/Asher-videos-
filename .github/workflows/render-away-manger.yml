@@ -5,7 +5,7 @@ on:
   push:
     paths:
       - ".github/workflows/render-away-manger.yml"
-      - "away-in-a-manger-project.zip"
+      - "away-in-a-manger-project__1.zip"
 
 jobs:
   render:
@@ -34,11 +34,11 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: away-in-a-manger-project.zip
+          cache-dependency-path: away-in-a-manger-project__1.zip
       - name: Unzip project
         run: |
           mkdir -p project
-          unzip -q away-in-a-manger-project.zip -d project
+          unzip -q away-in-a-manger-project__1.zip -d project
           if [ ! -f project/package.json ]; then
             inner=$(find project -mindepth 2 -maxdepth 3 -name package.json | head -n 1)
             if [ -n "$inner" ]; then
@@ -53,7 +53,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: project/node_modules
-          key: nm-${{ runner.os }}-${{ hashFiles('away-in-a-manger-project.zip') }}
+          key: nm-${{ runner.os }}-${{ hashFiles('away-in-a-manger-project__1.zip') }}
       - name: Install dependencies
         working-directory: project
         run: |
@@ -61,7 +61,7 @@ jobs:
       - name: Render chunk ${{ matrix.chunk }}
         working-directory: project
         run: |
-          npx remotion render src/index.ts AwayInAManger ../chunk-${{ matrix.chunk }}.mp4 --frames=${{ matrix.frames }} --concurrency=2 --gl=swangle --crf=18 --codec=h264
+          npx remotion render src/index.ts AwayInAManger ../chunk-${{ matrix.chunk }}.mp4 --frames=${{ matrix.frames }} --concurrency=2 --gl=swangle --crf=18 --codec=h264 --timeout=120000
           ls -lh ../chunk-${{ matrix.chunk }}.mp4
       - uses: actions/upload-artifact@v4
         with:
