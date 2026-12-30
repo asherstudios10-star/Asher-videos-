@@ -1,0 +1,124 @@
+name: Render Maria Goretti v3
+
+on:
+  workflow_dispatch:
+
+jobs:
+  render:
+    name: Chunk ${{ matrix.id }} (${{ matrix.frames }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: "00", frames: "0-156" }
+          - { id: "01", frames: "157-313" }
+          - { id: "02", frames: "314-470" }
+          - { id: "03", frames: "471-627" }
+          - { id: "04", frames: "628-784" }
+          - { id: "05", frames: "785-941" }
+          - { id: "06", frames: "942-1098" }
+          - { id: "07", frames: "1099-1255" }
+          - { id: "08", frames: "1256-1412" }
+          - { id: "09", frames: "1413-1569" }
+          - { id: "10", frames: "1570-1726" }
+          - { id: "11", frames: "1727-1883" }
+          - { id: "12", frames: "1884-2040" }
+          - { id: "13", frames: "2041-2197" }
+          - { id: "14", frames: "2198-2354" }
+          - { id: "15", frames: "2355-2511" }
+          - { id: "16", frames: "2512-2668" }
+          - { id: "17", frames: "2669-2825" }
+          - { id: "18", frames: "2826-2982" }
+          - { id: "19", frames: "2983-3139" }
+          - { id: "20", frames: "3140-3296" }
+          - { id: "21", frames: "3297-3453" }
+          - { id: "22", frames: "3454-3610" }
+          - { id: "23", frames: "3611-3767" }
+          - { id: "24", frames: "3768-3923" }
+          - { id: "25", frames: "3924-4079" }
+          - { id: "26", frames: "4080-4235" }
+          - { id: "27", frames: "4236-4391" }
+          - { id: "28", frames: "4392-4547" }
+          - { id: "29", frames: "4548-4703" }
+          - { id: "30", frames: "4704-4859" }
+          - { id: "31", frames: "4860-5015" }
+          - { id: "32", frames: "5016-5171" }
+          - { id: "33", frames: "5172-5327" }
+          - { id: "34", frames: "5328-5483" }
+          - { id: "35", frames: "5484-5639" }
+          - { id: "36", frames: "5640-5795" }
+          - { id: "37", frames: "5796-5951" }
+          - { id: "38", frames: "5952-6107" }
+          - { id: "39", frames: "6108-6263" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: maria-goretti/package-lock.json
+      - name: Unzip and verify project
+        run: |
+          ls -l maria-goretti-project-v2.zip
+          test "$(stat -c%s maria-goretti-project-v2.zip)" = "21612241"
+          unzip -q maria-goretti-project-v2.zip
+          test -f maria-goretti/package.json
+          test -f maria-goretti/package-lock.json
+          test -f maria-goretti/src/index.ts
+          test -f maria-goretti/src/data/audio.ts
+          test -f maria-goretti/src/scenes/Story3D.tsx
+          ls maria-goretti
+      - name: Install dependencies
+        working-directory: maria-goretti
+        run: npm ci
+      - name: Render chunk ${{ matrix.id }}
+        working-directory: maria-goretti
+        run: |
+          mkdir -p out
+          npx remotion render src/index.ts MariaGoretti out/chunk-${{ matrix.id }}.mp4 --frames=${{ matrix.frames }} --concurrency=2 --gl=swangle --crf=18 --codec=h264 --timeout=120000
+          ls -lh out/chunk-${{ matrix.id }}.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.id }}
+          path: maria-goretti/out/chunk-${{ matrix.id }}.mp4
+          if-no-files-found: error
+          retention-days: 7
+
+  stitch:
+    name: Stitch final video v3
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: chunks
+          merge-multiple: true
+      - name: Concatenate chunks
+        run: |
+          set -euo pipefail
+          ls -lh chunks/
+          count=$(ls chunks/chunk-*.mp4 | wc -l)
+          echo "Chunk count: $count"
+          test "$count" = "40"
+          for f in $(ls chunks/chunk-*.mp4 | sort); do echo "file '$PWD/$f'" >> concat.txt; done
+          cat concat.txt
+          FFMPEG=$(npx -y ffmpeg-static)
+          echo "ffmpeg: $FFMPEG"
+          "$FFMPEG" -y -f concat -safe 0 -i concat.txt -c copy -movflags +faststart maria-goretti-final-v3.mp4
+          ls -l maria-goretti-final-v3.mp4
+          "$FFMPEG" -i maria-goretti-final-v3.mp4 2>&1 | tee probe.txt || true
+          grep -E "Duration: 00:04:21" probe.txt
+          grep -E "1920x1080" probe.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maria-goretti-final-v3
+          path: maria-goretti-final-v3.mp4
+          if-no-files-found: error
+          retention-days: 30
