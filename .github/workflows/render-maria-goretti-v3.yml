@@ -109,7 +109,7 @@ jobs:
           test "$count" -eq 40
           for f in $(ls chunks/chunk-*.mp4 | sort); do echo "file '$PWD/$f'" >> concat.txt; done
           cat concat.txt
-          FFMPEG=$(npx -y ffmpeg-static)
+          npm install --no-save ffmpeg-static && FFMPEG=$(node -p "require('ffmpeg-static')")
           echo "ffmpeg: $FFMPEG"
           "$FFMPEG" -y -f concat -safe 0 -i concat.txt -c copy -movflags +faststart maria-goretti-final-v3.mp4
           ls -l maria-goretti-final-v3.mp4
