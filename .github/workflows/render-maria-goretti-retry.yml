@@ -1,0 +1,106 @@
+name: Render Maria Goretti Retry
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  render:
+    name: chunk-${{ matrix.id }} (${{ matrix.frames }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: '01a', frames: '0-156' }
+          - { id: '01b', frames: '157-312' }
+          - { id: '03a', frames: '626-782' }
+          - { id: '03b', frames: '783-938' }
+          - { id: '05a', frames: '1252-1408' }
+          - { id: '05b', frames: '1409-1564' }
+          - { id: '08a', frames: '2191-2347' }
+          - { id: '08b', frames: '2348-2503' }
+          - { id: '09a', frames: '2504-2660' }
+          - { id: '09b', frames: '2661-2816' }
+          - { id: '11a', frames: '3130-3286' }
+          - { id: '11b', frames: '3287-3442' }
+          - { id: '14a', frames: '4069-4225' }
+          - { id: '14b', frames: '4226-4381' }
+          - { id: '17a', frames: '5008-5164' }
+          - { id: '17b', frames: '5165-5320' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('maria-goretti-project.zip') }}
+          restore-keys: npm-
+      - name: Unzip and verify
+        run: |
+          ls -l maria-goretti-project.zip
+          unzip -q maria-goretti-project.zip
+          test -f maria-goretti/src/index.ts
+          test -f maria-goretti/package-lock.json
+          grep -R "MariaGoretti" maria-goretti/src | head -n 5
+      - name: Install
+        working-directory: maria-goretti
+        run: npm ci --no-audit --no-fund
+      - name: Render chunk direct MP4
+        working-directory: maria-goretti
+        run: npx remotion render src/index.ts MariaGoretti chunk-${{ matrix.id }}.mp4 --frames=${{ matrix.frames }} --concurrency=2 --gl=swangle --crf=18 --codec=h264 --timeout=120000
+      - run: ls -lh maria-goretti/chunk-${{ matrix.id }}.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mg-chunk-${{ matrix.id }}
+          path: maria-goretti/chunk-${{ matrix.id }}.mp4
+          retention-days: 3
+
+  stitch:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Download retry chunks
+        uses: actions/download-artifact@v4
+        with:
+          pattern: mg-chunk-*
+          path: chunks
+          merge-multiple: true
+      - name: Download original successful chunks from run 52718489651
+        uses: actions/download-artifact@v4
+        with:
+          pattern: mg-chunk-*
+          path: chunks
+          merge-multiple: true
+          run-id: 52718489651
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Concat stream-copy and verify
+        run: |
+          ls -lh chunks
+          echo "chunk files: $(ls chunks/chunk-*.mp4 | wc -l)"
+          test "$(ls chunks/chunk-*.mp4 | wc -l)" = "28"
+          for f in $(ls chunks/chunk-*.mp4 | sort); do echo "file '$PWD/$f'"; done > list.txt
+          cat list.txt
+          npm init -y >/dev/null 2>&1
+          npm install --no-audit --no-fund ffmpeg-static
+          FF=$(node -e "console.log(require('ffmpeg-static'))")
+          "$FF" -y -f concat -safe 0 -i list.txt -c copy -movflags +faststart maria-goretti-final.mp4
+          ls -lh maria-goretti-final.mp4
+          echo "FINAL_SIZE_BYTES=$(stat -c%s maria-goretti-final.mp4)" | tee -a "$GITHUB_STEP_SUMMARY"
+          "$FF" -i maria-goretti-final.mp4 2>&1 | tee probe.txt || true
+          grep -E "Duration|Video:|Audio:" probe.txt | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maria-goretti-final
+          path: maria-goretti-final.mp4
+          retention-days: 7
