@@ -54,11 +54,6 @@ jobs:
           - { id: "39", frames: "6108-6263" }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: maria-goretti/package-lock.json
       - name: Unzip and verify project
         run: |
           ls -l maria-goretti-project-v2.zip
@@ -70,6 +65,11 @@ jobs:
           test -f maria-goretti/src/data/audio.ts
           test -f maria-goretti/src/scenes/Story3D.tsx
           ls maria-goretti
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: maria-goretti/package-lock.json
       - name: Install dependencies
         working-directory: maria-goretti
         run: npm ci
@@ -106,7 +106,7 @@ jobs:
           ls -lh chunks/
           count=$(ls chunks/chunk-*.mp4 | wc -l)
           echo "Chunk count: $count"
-          test "$count" = "40"
+          test "$count" -eq 40
           for f in $(ls chunks/chunk-*.mp4 | sort); do echo "file '$PWD/$f'" >> concat.txt; done
           cat concat.txt
           FFMPEG=$(npx -y ffmpeg-static)
