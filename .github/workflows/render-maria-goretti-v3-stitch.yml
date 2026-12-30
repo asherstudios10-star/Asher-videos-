@@ -1,0 +1,49 @@
+name: Stitch Maria Goretti v3
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  stitch:
+    name: Stitch final video v3
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: chunks
+          merge-multiple: true
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 52753269097
+      - name: Concatenate chunks
+        run: |
+          set -euo pipefail
+          ls -lh chunks/
+          count=$(ls chunks/chunk-*.mp4 | wc -l)
+          echo "Chunk count: $count"
+          test "$count" -eq 40
+          for f in $(ls chunks/chunk-*.mp4 | sort); do echo "file '$PWD/$f'" >> concat.txt; done
+          cat concat.txt
+          npm install --no-save ffmpeg-static
+          FFMPEG=$(node -p "require('ffmpeg-static')")
+          echo "ffmpeg: $FFMPEG"
+          "$FFMPEG" -y -f concat -safe 0 -i concat.txt -c copy -movflags +faststart maria-goretti-final-v3.mp4
+          ls -l maria-goretti-final-v3.mp4
+          stat -c%s maria-goretti-final-v3.mp4
+          "$FFMPEG" -i maria-goretti-final-v3.mp4 2>&1 | tee probe.txt || true
+          grep -E "Duration: 00:04:21" probe.txt
+          grep -E "1920x1080" probe.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maria-goretti-final-v3
+          path: maria-goretti-final-v3.mp4
+          if-no-files-found: error
+          retention-days: 30
